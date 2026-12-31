@@ -1,0 +1,40 @@
+name: Publish the catalog
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get the published branch
+        run: |
+          out="$RUNNER_TEMP/published"
+          if git ls-remote --exit-code origin refs/heads/published; then
+            git fetch --depth 1 origin published
+            git worktree add -B published "$out" FETCH_HEAD
+          else
+            git worktree add --detach "$out"
+            git -C "$out" checkout --orphan published
+            git -C "$out" rm -rfq .
+          fi
+      - run: python3 -B tools/market.py build --out "$RUNNER_TEMP/published" --commit "$GITHUB_SHA" --previous "$RUNNER_TEMP/published/catalog.json"
+      - name: Push it if something is new
+        run: |
+          cd "$RUNNER_TEMP/published"
+          git add -A
+          if git diff --cached --quiet; then echo "Nothing new"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -qm "Catalog of $GITHUB_SHA"
+          git push origin published
