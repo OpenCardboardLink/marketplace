@@ -1,0 +1,24 @@
+name: Check apps
+
+on:
+  pull_request:
+
+# The files come from anyone, so this job can only read.
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - run: python3 -B tools/test_market.py
+      - name: Get the published catalog
+        run: |
+          if git fetch --depth 1 origin published; then git show FETCH_HEAD:catalog.json > "$RUNNER_TEMP/catalog.json"; fi
+      # HEAD is the pull request merged into main, and HEAD^1 is main.
+      - run: python3 -B tools/market.py check --since HEAD^1 --previous "$RUNNER_TEMP/catalog.json"
